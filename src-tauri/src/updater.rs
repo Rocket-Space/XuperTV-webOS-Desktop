@@ -4,7 +4,7 @@ use serde_json::Value;
 use std::time::Duration;
 
 const DEFAULT_GITHUB_RELEASE_API: &str =
-    "https://api.github.com/repos/Jeremy200045/XuperTV-webOS-Desktop/releases/latest";
+    "https://api.github.com/repos/Rocket-Space/XuperTV-webOS-Desktop/releases/latest";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateCheckResult {
@@ -56,7 +56,7 @@ pub async fn check_for_updates(client: &Client) -> Result<UpdateCheckResult, Str
             has_update: false,
             notes: "Aún no hay una versión publicada en GitHub Releases.".to_string(),
             download_url: None,
-            release_page_url: "https://github.com/Jeremy200045/XuperTV-webOS-Desktop/releases".to_string(),
+            release_page_url: "https://github.com/Rocket-Space/XuperTV-webOS-Desktop/releases".to_string(),
         });
     }
 
@@ -84,7 +84,7 @@ pub async fn check_for_updates(client: &Client) -> Result<UpdateCheckResult, Str
     let release_page = json
         .get("html_url")
         .and_then(|v| v.as_str())
-        .unwrap_or("https://github.com/Jeremy200045/XuperTV-webOS-Desktop/releases")
+        .unwrap_or("https://github.com/Rocket-Space/XuperTV-webOS-Desktop/releases")
         .to_string();
 
     // Pick best asset for current OS (Windows .exe installer/portable, macOS .dmg, Linux .AppImage)

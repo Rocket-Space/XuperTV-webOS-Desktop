@@ -51,6 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.supertv.mobile.update.AppUpdater
+import com.supertv.mobile.update.UpdateDialog
+import com.supertv.mobile.update.UpdateState
 import kotlinx.coroutines.launch
 
 private val BgDark = Color(0xFF0B0E14)
@@ -123,7 +126,7 @@ private fun isTelevisionDevice(context: Context): Boolean {
 /**
  * Universal TV Remote / Google TV / Bluetooth Remote / Gamepad focus & Enter/OK handler.
  */
-private fun Modifier.tvRemoteClickable(
+internal fun Modifier.tvRemoteClickable(
     shape: Shape = RoundedCornerShape(14.dp),
     onClick: () -> Unit,
 ): Modifier = composed {
@@ -185,6 +188,13 @@ fun SuperTvApp(
     }
     val scope = rememberCoroutineScope()
 
+    val updateState by AppUpdater.state.collectAsState()
+    val updateVisible by AppUpdater.dialogVisible.collectAsState()
+    LaunchedEffect(Unit) {
+        AppUpdater.init(context)
+        AppUpdater.checkOnLaunch(context)
+    }
+
     var catalog by remember { mutableStateOf(CatalogState(loading = true)) }
     var section by remember { mutableStateOf(NavSection.HOME) }
     var platformFilter by remember { mutableStateOf("Todo") }
@@ -197,6 +207,7 @@ fun SuperTvApp(
     var customM3uUrl by remember { mutableStateOf("") }
     var customM3uName by remember { mutableStateOf("Mi Lista IPTV") }
     var settingsMsg by remember { mutableStateOf<String?>(null) }
+    var promptUpdates by remember { mutableStateOf(AppUpdater.isPromptEnabled(context)) }
 
     // Live TV state
     var selectedLiveCat by remember { mutableStateOf("ALL") }
@@ -413,7 +424,7 @@ fun SuperTvApp(
                             )
                             Text("SUPER TV", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 1.5.sp)
                             Text(
-                                "v3",
+                                "v${BuildConfig.VERSION_NAME}",
                                 color = AccentTeal,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -718,7 +729,7 @@ fun SuperTvApp(
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Default.Settings, contentDescription = null, tint = AccentTeal)
-                        Text("Configuración · Super TV v3", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
+                        Text("Configuración · Super TV v${BuildConfig.VERSION_NAME}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 16.sp)
                     }
                 },
                 text = {
@@ -768,23 +779,47 @@ fun SuperTvApp(
                                 }
                                 OutlinedButton(
                                     onClick = {
-                                        settingsMsg = "Buscando actualizaciones..."
-                                        scope.launch {
-                                            val rel = Repository.checkLatestRelease()
-                                            if (rel != null) {
-                                                settingsMsg = "Última versión en GitHub: ${rel.first}"
-                                                runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(rel.second)))
-                                                }
-                                            } else {
-                                                settingsMsg = "No se pudo consultar GitHub Releases."
-                                            }
-                                        }
+                                        settingsMsg = null
+                                        AppUpdater.checkNow(context)
                                     },
                                     border = BorderStroke(1.dp, AccentTeal),
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text("Actualizar", color = AccentTeal, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                            }
+                        }
+                        // Versión instalada y origen de las actualizaciones
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "Super TV v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                )
+                                Text(
+                                    "Actualizaciones: ${BuildConfig.UPDATE_REPO}",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 11.sp,
+                                )
+                                Row(
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Switch(
+                                        checked = promptUpdates,
+                                        onCheckedChange = {
+                                            promptUpdates = it
+                                            AppUpdater.setPromptEnabled(context, it)
+                                        },
+                                    )
+                                    Text(
+                                        "Avisar de actualizaciones al abrir",
+                                        color = Color.White.copy(alpha = 0.8f),
+                                        fontSize = 12.sp,
+                                    )
                                 }
                             }
                         }
@@ -843,6 +878,31 @@ fun SuperTvApp(
                 },
             )
         }
+
+        val updateInfo = when (val s = updateState) {
+            is UpdateState.Available -> s.info
+            is UpdateState.Downloading -> s.info
+            is UpdateState.ReadyToInstall -> s.info
+            is UpdateState.Installing -> s.info
+            is UpdateState.NeedsPermission -> s.info
+            is UpdateState.Failed -> s.info
+            else -> null
+        }
+        UpdateDialog(
+            visible = updateVisible,
+            state = updateState,
+            onDownload = { AppUpdater.download(context) },
+            onInstall = { AppUpdater.install(context) },
+            onCancelDownload = { AppUpdater.cancelDownload() },
+            onLater = { AppUpdater.dismiss() },
+            onSkip = { info -> AppUpdater.skipVersion(context, info) },
+            onRetry = {
+                if (updateInfo != null) AppUpdater.download(context)
+                else AppUpdater.checkNow(context)
+            },
+            onOpenRelease = { url -> AppUpdater.openReleasePage(context, url) },
+            onDismiss = { AppUpdater.dismiss() },
+        )
     }
 }
 
@@ -855,7 +915,7 @@ private fun LoadingSplash() {
     ) {
         CircularProgressIndicator(color = AccentTeal, strokeWidth = 3.dp)
         Spacer(Modifier.height(14.dp))
-        Text("Cargando catálogo Super TV v3...", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Text("Cargando catálogo Super TV v${BuildConfig.VERSION_NAME}...", color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         Text("StarLatino · TMDB · Media3 ExoPlayer", color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
     }
 }

@@ -15,3 +15,12 @@ src-tauri/target/
 *.exe
 *.dll
 *.log
+
+# Android local config
+local.properties
+
+# Android signing & build
+android-kotlin/keystore/
+android-kotlin/.gradle/
+android-kotlin/build/
+android-kotlin/app/build/

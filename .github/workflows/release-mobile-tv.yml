@@ -1,22 +1,24 @@
-name: Super TV v3 — Mobile & Smart TV Only (2-Min Fast Release)
+name: Super TV v3 - Mobile & Smart TV Release
 
 on:
   push:
     branches:
-      - v3-tauri-rust
       - main
-    paths:
-      - 'android-kotlin/**'
-      - 'platforms/**'
-      - '.github/workflows/release-mobile-tv.yml'
+      - v3-tauri-rust
+    tags:
+      - 'v*'
   workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: supertv-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   android-kotlin:
-    name: Android & Google TV (Kotlin + ExoPlayer .apk)
+    name: Android & Google TV APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +29,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - name: Build, Align & Sign Native Kotlin APK
+      - name: Verify version sync
+        run: node scripts/sync-version.mjs --check
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SUPERTV_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.SUPERTV_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SUPERTV_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.SUPERTV_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/supertv-release.jks"
+            echo "SUPERTV_KEYSTORE=$RUNNER_TEMP/supertv-release.jks" >> "$GITHUB_ENV"
+            [ -n "$KEYSTORE_PASS" ] && echo "SUPERTV_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+            [ -n "$KEY_ALIAS" ] && echo "SUPERTV_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            [ -n "$KEY_PASS" ] && echo "SUPERTV_KEY_PASSWORD=$KEY_PASS" >> "$GITHUB_ENV"
+          fi
+      - name: Build signed APK
         working-directory: android-kotlin
         env:
           STARLATINO_BASE: ${{ secrets.STARLATINO_BASE }}
@@ -36,49 +54,50 @@ jobs:
           TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
           LAMOVIE_BASE: ${{ secrets.LAMOVIE_BASE }}
           ANDROIDLATINO_URL: ${{ secrets.ANDROIDLATINO_URL }}
+        run: gradle assembleRelease --no-daemon
+      - name: Package APK and update manifest
+        id: meta
         run: |
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export BUILD_TOOLS="$(ls -d $ANDROID_HOME/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
-          export PATH="$BUILD_TOOLS:$PATH"
-
-          gradle assembleRelease --no-daemon
-
-          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ ! -f "$UNSIGNED_APK" ]; then
-            UNSIGNED_APK="$(find app/build/outputs/apk -name '*.apk' | head -n 1)"
-          fi
-
-          keytool -genkeypair -v -keystore supertv-release.jks -storetype PKCS12 \
-            -alias supertv -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass supertv2026 -keypass supertv2026 \
-            -dname "CN=Super TV, OU=Media, O=SuperTV, L=Latam, ST=AR, C=AR"
-
-          "$BUILD_TOOLS/zipalign" -p -f -v 4 "$UNSIGNED_APK" aligned.apk
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks supertv-release.jks \
-            --ks-key-alias supertv \
-            --ks-pass pass:supertv2026 \
-            --key-pass pass:supertv2026 \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out ../SuperTV-v3.0.0-Android-TV-Universal.apk \
-            aligned.apk
-          "$BUILD_TOOLS/apksigner" verify --verbose ../SuperTV-v3.0.0-Android-TV-Universal.apk
+          VERSION=$(node -p "require('./version.json').versionName")
+          CODE=$(node -p "require('./version.json').versionCode")
+          APK_SRC=$(find android-kotlin/app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          APK_NAME="SuperTV-v${VERSION}-Android-TV-Universal.apk"
+          cp "$APK_SRC" "$APK_NAME"
+          SHA=$(sha256sum "$APK_NAME" | cut -d' ' -f1)
+          mkdir -p release-meta
+          SHA=$SHA APK_NAME=$APK_NAME node -e '
+            const fs = require("fs");
+            const v = JSON.parse(fs.readFileSync("version.json", "utf8"));
+            v.sha256 = process.env.SHA;
+            v.apk = process.env.APK_NAME;
+            fs.writeFileSync("release-meta/version.json", JSON.stringify(v, null, 2) + "\n");
+          '
+          mkdir -p release-out
+          cp "$APK_NAME" release-out/
+          cp release-meta/version.json release-out/version.json
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "apk=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "APK: $APK_NAME ($CODE) sha256=$SHA"
+      - name: Verify APK signature
+        run: |
+          BUILD_TOOLS=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --print-certs "${{ steps.meta.outputs.apk }}" | head -n 4
       - uses: actions/upload-artifact@v4
         with:
-          name: SuperTV-Mobile-TV-APK
-          path: SuperTV-v3.0.0-Android-TV-Universal.apk
+          name: SuperTV-Mobile-TV
+          path: release-out/
 
   smart-tv:
-    name: Smart TV (Samsung Tizen .wgt & LG webOS .zip)
+    name: Smart TV (Tizen & webOS)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Build & Package Tizen + webOS with Universal Remote Bridge
+      - name: Verify version sync
+        run: node scripts/sync-version.mjs --check
+      - name: Build & package Tizen and webOS
         run: |
           npm ci
           npm run build
@@ -88,39 +107,57 @@ jobs:
           cp platforms/tizen/*.png out/tizen/ || true
           cp platforms/smarttv-bridge.js out/tizen/
           sed -i 's|</body>|<script src="./smarttv-bridge.js"></script></body>|' out/tizen/index.html
-          (cd out/tizen && zip -r ../../SuperTV-v3-Samsung-Tizen.wgt .)
+          (cd out/tizen && zip -r ../../SuperTV-Samsung-Tizen.wgt .)
 
           cp -r dist/* out/webos/
           cp platforms/webos/appinfo.json out/webos/
           cp platforms/webos/*.png out/webos/ || true
           cp platforms/smarttv-bridge.js out/webos/
           sed -i 's|</body>|<script src="./smarttv-bridge.js"></script></body>|' out/webos/index.html
-          (cd out/webos && zip -r ../../SuperTV-v3-LG-webOS.zip .)
+          (cd out/webos && zip -r ../../SuperTV-LG-webOS.zip .)
       - uses: actions/upload-artifact@v4
         with:
-          name: SuperTV-SmartTV-Packages
+          name: SuperTV-SmartTV
           path: |
-            SuperTV-v3-Samsung-Tizen.wgt
-            SuperTV-v3-LG-webOS.zip
+            SuperTV-Samsung-Tizen.wgt
+            SuperTV-LG-webOS.zip
 
-  publish-mobile-tv:
-    name: Update v3.0.0 Release (Mobile & Smart TV Only)
+  publish:
+    name: Publish GitHub Release
     needs: [android-kotlin, smart-tv]
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          path: release-mobile-tv
+          path: release-files
           merge-multiple: true
-      - name: Upload updated APK, Tizen & webOS to v3.0.0 (overwrite old)
+      - name: Create or update release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v3.0.0 \
-            release-mobile-tv/SuperTV-v3.0.0-Android-TV-Universal.apk \
-            release-mobile-tv/SuperTV-v3-Samsung-Tizen.wgt \
-            release-mobile-tv/SuperTV-v3-LG-webOS.zip \
-            -R ${{ github.repository }} \
+          VERSION=$(node -p "require('./version.json').versionName")
+          TAG="v${VERSION}"
+          if [ "${GITHUB_REF_NAME}" != "$TAG" ]; then
+            echo "El tag ${GITHUB_REF_NAME} no coincide con version.json (${TAG}). Sube la versión con scripts/bump-version.mjs."
+            exit 1
+          fi
+          node scripts/release-notes.mjs > release-notes.md
+          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" \
+              --title "Super TV v${VERSION}" \
+              --notes-file release-notes.md
+          else
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --notes-file release-notes.md
+          fi
+          gh release upload "$TAG" \
+            "release-files/SuperTV-v${VERSION}-Android-TV-Universal.apk" \
+            "release-files/version.json" \
+            "release-files/SuperTV-Samsung-Tizen.wgt" \
+            "release-files/SuperTV-LG-webOS.zip" \
+            -R "$GITHUB_REPOSITORY" \
             --clobber
-          gh release delete-asset v3.0.0 app-universal-release-unsigned.apk -R ${{ github.repository }} --yes || true
-          gh release delete-asset v3.0.0 supertv-tauri.exe -R ${{ github.repository }} --yes || true

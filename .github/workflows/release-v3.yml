@@ -17,6 +17,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: supertv-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   desktop:
     name: Desktop (${{ matrix.platform }})
@@ -39,6 +43,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Verify version sync
+        run: node scripts/sync-version.mjs --check
       - uses: dtolnay/rust-toolchain@stable
       - name: Install Linux Tauri dependencies
         if: matrix.platform == 'ubuntu-22.04'
