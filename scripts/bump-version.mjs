@@ -34,10 +34,11 @@ try {
 } catch {
   changelog = marker + "\n";
 }
-if (changelog.startsWith(marker)) {
-  changelog = marker + "\n" + entry + changelog.slice(marker.length);
+const firstEntry = changelog.search(/^##\s/m);
+if (firstEntry >= 0) {
+  changelog = changelog.slice(0, firstEntry) + entry.trimStart() + "\n" + changelog.slice(firstEntry);
 } else {
-  changelog = entry + changelog;
+  changelog = changelog.trimEnd() + "\n\n" + entry.trimStart();
 }
 fs.writeFileSync(changelogPath, changelog);
 

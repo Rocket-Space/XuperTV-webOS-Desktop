@@ -172,7 +172,14 @@ object Repository {
                 series = series,
                 live = allLive,
                 liveCategories = allCats,
-                error = if (movies.isEmpty() && allLive.isEmpty()) "No se pudo conectar con los servidores. Revisá tu conexión." else null,
+                error = when {
+                    movies.isEmpty() && allLive.isEmpty() && Config.starLatinoBase.isBlank() &&
+                        Config.tmdbKey.isBlank() && Config.androidLatinoUrl.isBlank() && Config.laMovieBase.isBlank() ->
+                        "Esta compilación no incluye fuentes configuradas. Agrega una lista M3U propia en Ajustes."
+                    movies.isEmpty() && allLive.isEmpty() ->
+                        "No se pudo conectar con los servidores. Revisá tu conexión."
+                    else -> null
+                },
             )
         }
     }

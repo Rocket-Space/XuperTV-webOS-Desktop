@@ -9,6 +9,16 @@ Secciones reconocidas (en español o inglés):
 También se aceptan viñetas con prefijo:
 `+` añadido · `*` mejorado · `~` corregido · `-` eliminado.
 
+## [3.1.1] - 2026-12-19
+
+### Mejorado
+* La lista M3U propia y "Mi Lista" ahora se guardan en el dispositivo y se recuperan al abrir la app.
+* La pantalla de inicio explica cuando no hay fuentes configuradas y lleva directo a Ajustes.
+
+### Corregido
+~ Al recompilar sin los secrets del proveedor el catálogo aparecía vacío sin explicación.
+~ La lista M3U agregada y los favoritos se perdían al cerrar o actualizar la app.
+
 ## [3.1.0] - 2026-12-18
 
 ### Añadido

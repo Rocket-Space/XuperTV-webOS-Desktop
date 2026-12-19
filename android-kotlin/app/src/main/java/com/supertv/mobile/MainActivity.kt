@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -201,11 +202,14 @@ fun SuperTvApp(
     var searchOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var myListIds by remember { mutableStateOf(setOf<String>()) }
+    var myListIds by remember {
+        mutableStateOf(prefs.getStringSet("my_list_ids", emptySet())?.toSet() ?: emptySet())
+    }
 
     // Settings state
     var customM3uUrl by remember { mutableStateOf("") }
     var customM3uName by remember { mutableStateOf("Mi Lista IPTV") }
+    var savedM3uUrl by remember { mutableStateOf(prefs.getString("custom_m3u_url", "") ?: "") }
     var settingsMsg by remember { mutableStateOf<String?>(null) }
     var promptUpdates by remember { mutableStateOf(AppUpdater.isPromptEnabled(context)) }
 
@@ -226,6 +230,17 @@ fun SuperTvApp(
 
     LaunchedEffect(Unit) {
         catalog = Repository.loadCatalog()
+        val savedM3u = prefs.getString("custom_m3u_url", "") ?: ""
+        if (savedM3u.isNotBlank()) {
+            val savedName = prefs.getString("custom_m3u_name", "Mi Lista IPTV") ?: "Mi Lista IPTV"
+            val added = Repository.loadCustomM3u(savedM3u, savedName)
+            if (added.isNotEmpty()) {
+                catalog = catalog.copy(
+                    live = catalog.live + added,
+                    liveCategories = catalog.liveCategories + LiveCategory("custom_m3u", savedName, added.size),
+                )
+            }
+        }
         if (activeLiveChannel == null && catalog.live.isNotEmpty()) {
             activeLiveChannel = catalog.live.first()
         }
@@ -251,6 +266,11 @@ fun SuperTvApp(
         } else if (!item.streamUrl.isNullOrBlank()) {
             fullscreenPlay = Triple(item.streamUrl, item.title, false)
         }
+    }
+
+    fun toggleMyList(id: String) {
+        myListIds = if (myListIds.contains(id)) myListIds - id else myListIds + id
+        prefs.edit().putStringSet("my_list_ids", myListIds).apply()
     }
 
     // Hardware Back button handler (TV remote Back / Phone Back never exits app from player or modals!)
@@ -375,6 +395,12 @@ fun SuperTvApp(
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                     if (catalog.loading) {
                         LoadingSplash()
+                    } else if (catalog.movies.isEmpty() && catalog.series.isEmpty() && catalog.live.isEmpty()) {
+                        EmptyCatalogScreen(
+                            message = catalog.error,
+                            onOpenSettings = { settingsOpen = true },
+                            onRetry = { scope.launch { catalog = Repository.loadCatalog() } },
+                        )
                     } else if (section == NavSection.LIVE) {
                         TvLiveSplitScreen(
                             channels = catalog.live,
@@ -398,9 +424,7 @@ fun SuperTvApp(
                             platformFilter = platformFilter,
                             onPlatformChange = { platformFilter = it },
                             myListIds = myListIds,
-                            onToggleMyList = { id ->
-                                myListIds = if (myListIds.contains(id)) myListIds - id else myListIds + id
-                            },
+                            onToggleMyList = ::toggleMyList,
                             onOpenItem = ::openMedia,
                         )
                     }
@@ -463,6 +487,12 @@ fun SuperTvApp(
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         if (catalog.loading) {
                             LoadingSplash()
+                        } else if (catalog.movies.isEmpty() && catalog.series.isEmpty() && catalog.live.isEmpty()) {
+                            EmptyCatalogScreen(
+                                message = catalog.error,
+                                onOpenSettings = { settingsOpen = true },
+                                onRetry = { scope.launch { catalog = Repository.loadCatalog() } },
+                            )
                         } else if (section == NavSection.LIVE) {
                             MobileLiveScreen(
                                 channels = catalog.live,
@@ -488,9 +518,7 @@ fun SuperTvApp(
                                 platformFilter = platformFilter,
                                 onPlatformChange = { platformFilter = it },
                                 myListIds = myListIds,
-                                onToggleMyList = { id ->
-                                    myListIds = if (myListIds.contains(id)) myListIds - id else myListIds + id
-                                },
+                                onToggleMyList = ::toggleMyList,
                                 onOpenItem = ::openMedia,
                             )
                         }
@@ -850,6 +878,11 @@ fun SuperTvApp(
                                     scope.launch {
                                         val added = Repository.loadCustomM3u(customM3uUrl, customM3uName)
                                         if (added.isNotEmpty()) {
+                                            prefs.edit()
+                                                .putString("custom_m3u_url", customM3uUrl)
+                                                .putString("custom_m3u_name", customM3uName)
+                                                .apply()
+                                            savedM3uUrl = customM3uUrl
                                             catalog = catalog.copy(
                                                 live = catalog.live + added,
                                                 liveCategories = catalog.liveCategories + LiveCategory("custom_m3u", customM3uName.ifBlank { "M3U" }, added.size)
@@ -864,6 +897,24 @@ fun SuperTvApp(
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text("Importar lista M3U", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                            if (savedM3uUrl.isNotBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        prefs.edit().remove("custom_m3u_url").remove("custom_m3u_name").apply()
+                                        savedM3uUrl = ""
+                                        customM3uUrl = ""
+                                        catalog = catalog.copy(
+                                            live = catalog.live.filterNot { it.categoryId == "custom_m3u" },
+                                            liveCategories = catalog.liveCategories.filterNot { it.id == "custom_m3u" },
+                                        )
+                                        settingsMsg = "Lista M3U guardada eliminada."
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("Quitar lista M3U guardada", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
                             }
                         }
                         settingsMsg?.let { m ->
@@ -903,6 +954,40 @@ fun SuperTvApp(
             onOpenRelease = { url -> AppUpdater.openReleasePage(context, url) },
             onDismiss = { AppUpdater.dismiss() },
         )
+    }
+}
+
+@Composable
+private fun EmptyCatalogScreen(
+    message: String?,
+    onOpenSettings: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(Icons.Default.CloudOff, contentDescription = null, tint = AccentTeal, modifier = Modifier.size(46.dp))
+        Spacer(Modifier.height(14.dp))
+        Text("No hay contenido para mostrar", color = Color.White, fontWeight = FontWeight.Black, fontSize = 18.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            message ?: "No se encontraron canales ni títulos.",
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 13.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(
+                onClick = onOpenSettings,
+                colors = ButtonDefaults.buttonColors(containerColor = AccentTeal, contentColor = Color(0xFF081214)),
+            ) {
+                Text("Agregar lista M3U", fontWeight = FontWeight.Bold)
+            }
+            OutlinedButton(onClick = onRetry) { Text("Reintentar", color = AccentTeal) }
+        }
     }
 }
 

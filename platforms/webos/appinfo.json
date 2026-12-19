@@ -1,6 +1,6 @@
 {
   "id": "com.supertv.webos",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "vendor": "Super TV",
   "type": "web",
   "main": "index.html",

@@ -1,6 +1,6 @@
 [package]
 name = "supertv-tauri"
-version = "3.1.0"
+version = "3.1.1"
 description = "Super TV — Native Tauri v2 + Rust + libmpv GPU"
 authors = ["SuperTV"]
 edition = "2021"
