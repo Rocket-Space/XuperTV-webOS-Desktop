@@ -271,70 +271,10 @@ jobs:
             SuperTV-v3-Samsung-Tizen.wgt
             SuperTV-v3-LG-webOS.zip
 
-  android:
-    name: Android & Google TV (Kotlin + ExoPlayer .apk)
-    continue-on-error: true
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Build, Align & Sign Native Kotlin Android / Google TV APK
-        working-directory: android-kotlin
-        env:
-          STARLATINO_BASE: ${{ secrets.STARLATINO_BASE }}
-          STARLATINO_USER: ${{ secrets.STARLATINO_USER }}
-          STARLATINO_PASS: ${{ secrets.STARLATINO_PASS }}
-          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
-          LAMOVIE_BASE: ${{ secrets.LAMOVIE_BASE }}
-          ANDROIDLATINO_URL: ${{ secrets.ANDROIDLATINO_URL }}
-        run: |
-          export ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          export BUILD_TOOLS="$(ls -d $ANDROID_HOME/build-tools/* 2>/dev/null | sort -V | tail -n 1)"
-          export PATH="$BUILD_TOOLS:$PATH"
-
-          gradle assembleRelease --no-daemon
-
-          UNSIGNED_APK="app/build/outputs/apk/release/app-release-unsigned.apk"
-          if [ ! -f "$UNSIGNED_APK" ]; then
-            UNSIGNED_APK="$(find app/build/outputs/apk -name '*.apk' | head -n 1)"
-          fi
-          echo "Found Kotlin APK: $UNSIGNED_APK"
-
-          keytool -genkeypair -v -keystore supertv-release.jks -storetype PKCS12 \
-            -alias supertv -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass supertv2026 -keypass supertv2026 \
-            -dname "CN=Super TV, OU=Media, O=SuperTV, L=Latam, ST=AR, C=AR"
-
-          "$BUILD_TOOLS/zipalign" -p -f -v 4 "$UNSIGNED_APK" aligned.apk
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks supertv-release.jks \
-            --ks-key-alias supertv \
-            --ks-pass pass:supertv2026 \
-            --key-pass pass:supertv2026 \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out ../SuperTV-v3.0.0-Android-TV-Universal.apk \
-            aligned.apk
-          "$BUILD_TOOLS/apksigner" verify --verbose ../SuperTV-v3.0.0-Android-TV-Universal.apk
-          ls -lh ../SuperTV-v3.0.0-Android-TV-Universal.apk
-      - name: Upload Signed Kotlin APK to GitHub Actions
-        uses: actions/upload-artifact@v4
-        with:
-          name: SuperTV-Android-TV-APK
-          path: SuperTV-v3.0.0-Android-TV-Universal.apk
-          if-no-files-found: ignore
-
   publish-release:
     name: Publish GitHub Release (Auto-Updater)
     if: always() && startsWith(github.ref, 'refs/tags/v3.')
-    needs: [desktop, smart-tv, android]
+    needs: [desktop, smart-tv]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

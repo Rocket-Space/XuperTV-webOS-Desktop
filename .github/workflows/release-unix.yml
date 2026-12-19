@@ -65,15 +65,20 @@ jobs:
           }
           Compress-Archive -Path "portable-win/*" -DestinationPath "SuperTV-Windows-x64-Portable.zip" -Force
           Get-Item "SuperTV-Windows-x64-Portable.zip" | Select-Object Name, Length
-      - name: Upload updated Windows setup, MSI & Portable ZIP to v3.0.0 Release
+      - name: Upload updated Windows setup, MSI & Portable ZIP to Release
+        if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          $ver = node -p "require('./version.json').versionName"
+          $tag = "v$ver"
+          gh release view $tag -R "${{ github.repository }}" 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create $tag -R "${{ github.repository }}" --title "Super TV v$ver" --generate-notes }
           $exe = (Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe" | Select-Object -First 1).FullName
           $msi = (Get-ChildItem "src-tauri/target/release/bundle/msi/*.msi" | Select-Object -First 1).FullName
           $zip = (Resolve-Path "SuperTV-Windows-x64-Portable.zip").Path
-          gh release upload v3.0.0 "$exe" "$msi" "$zip" -R ${{ github.repository }} --clobber
+          gh release upload $tag "$exe" "$msi" "$zip" -R ${{ github.repository }} --clobber
 
   macos:
     name: macOS Apple Silicon (.dmg)
@@ -129,17 +134,23 @@ jobs:
 
           codesign --force --deep --sign - "$APP_PATH"
 
-          rm -rf dmg-stage Super.TV_3.0.0_aarch64.dmg
+          VER="$(node -p "require('./version.json').versionName")"
+          rm -rf dmg-stage "Super.TV_${VER}_aarch64.dmg"
           mkdir -p dmg-stage
           cp -R "$APP_PATH" dmg-stage/
           ln -s /Applications dmg-stage/Applications
-          hdiutil create -volname "Super TV" -srcfolder dmg-stage -ov -format UDZO "Super.TV_3.0.0_aarch64.dmg"
-          ls -lh Super.TV_3.0.0_aarch64.dmg
-      - name: Upload updated macOS DMG to v3.0.0 Release
+          hdiutil create -volname "Super TV" -srcfolder dmg-stage -ov -format UDZO "Super.TV_${VER}_aarch64.dmg"
+          ls -lh "Super.TV_${VER}_aarch64.dmg"
+      - name: Upload updated macOS DMG to Release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload v3.0.0 "Super.TV_3.0.0_aarch64.dmg" -R ${{ github.repository }} --clobber
+          VER="$(node -p "require('./version.json').versionName")"
+          TAG="v${VER}"
+          gh release view "$TAG" -R ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create "$TAG" -R ${{ github.repository }} --title "Super TV v${VER}" --generate-notes
+          gh release upload "$TAG" "Super.TV_${VER}_aarch64.dmg" -R ${{ github.repository }} --clobber
 
   linux:
     name: Linux x64 (Self-Contained .AppImage + .deb)
@@ -261,11 +272,16 @@ jobs:
           chmod a+rx squashfs-root/AppRun
           ARCH=x86_64 ./appimagetool.AppImage --appimage-extract-and-run squashfs-root "$APPIMAGE"
           ls -lh "$APPIMAGE"
-      - name: Upload updated Linux AppImage & deb to v3.0.0 Release
+      - name: Upload updated Linux AppImage & deb to Release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VER="$(node -p "require('./version.json').versionName")"
+          TAG="v${VER}"
+          gh release view "$TAG" -R ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create "$TAG" -R ${{ github.repository }} --title "Super TV v${VER}" --generate-notes
           APPIMAGE="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -n 1)"
           DEB="$(ls src-tauri/target/release/bundle/deb/*.deb | head -n 1)"
-          echo "Uploading $APPIMAGE and $DEB to v3.0.0..."
-          gh release upload v3.0.0 "$APPIMAGE" "$DEB" -R ${{ github.repository }} --clobber
+          echo "Uploading $APPIMAGE and $DEB to $TAG..."
+          gh release upload "$TAG" "$APPIMAGE" "$DEB" -R ${{ github.repository }} --clobber

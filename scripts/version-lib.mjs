@@ -103,6 +103,7 @@ export const targets = [
 export function syncAll({ check = false } = {}) {
   const version = readVersion();
   const changed = [];
+  const normalizeEol = (s) => s.replace(/\r\n/g, "\n");
   for (const target of targets) {
     let current;
     try {
@@ -111,7 +112,7 @@ export function syncAll({ check = false } = {}) {
       continue;
     }
     const next = target.update(current, version);
-    if (next !== current) {
+    if (normalizeEol(next) !== normalizeEol(current)) {
       changed.push(target.file);
       if (!check) writeText(target.file, next);
     }
