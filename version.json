@@ -1,6 +1,6 @@
 {
-  "versionName": "3.1.1",
-  "versionCode": 30101,
+  "versionName": "3.1.2",
+  "versionCode": 30102,
   "releaseChannel": "stable",
   "updateRepo": "Rocket-Space/XuperTV-webOS-Desktop",
   "androidPackage": "com.supertv.mobile"

@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -212,6 +213,9 @@ fun SuperTvApp(
     var savedM3uUrl by remember { mutableStateOf(prefs.getString("custom_m3u_url", "") ?: "") }
     var settingsMsg by remember { mutableStateOf<String?>(null) }
     var promptUpdates by remember { mutableStateOf(AppUpdater.isPromptEnabled(context)) }
+    var providerBase by remember { mutableStateOf(prefs.getString("provider_base", "") ?: "") }
+    var providerUser by remember { mutableStateOf(prefs.getString("provider_user", "") ?: "") }
+    var providerPass by remember { mutableStateOf(prefs.getString("provider_pass", "") ?: "") }
 
     // Live TV state
     var selectedLiveCat by remember { mutableStateOf("ALL") }
@@ -229,6 +233,7 @@ fun SuperTvApp(
     var loadingEpisodes by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        Config.loadOverrides(context)
         catalog = Repository.loadCatalog()
         val savedM3u = prefs.getString("custom_m3u_url", "") ?: ""
         if (savedM3u.isNotBlank()) {
@@ -785,6 +790,69 @@ fun SuperTvApp(
                                         },
                                         label = { Text(lbl, fontSize = 11.sp) }
                                     )
+                                }
+                            }
+                        }
+                        // Servidor IPTV propio (Xtream / StarLatino)
+                        item {
+                            Text("Servidor IPTV (Xtream / StarLatino)", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = providerBase,
+                                onValueChange = { providerBase = it },
+                                placeholder = { Text("https://servidor:puerto", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = providerUser,
+                                onValueChange = { providerUser = it },
+                                placeholder = { Text("Usuario", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            OutlinedTextField(
+                                value = providerPass,
+                                onValueChange = { providerPass = it },
+                                placeholder = { Text("Contraseña", fontSize = 12.sp) },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        if (providerBase.isBlank() || providerUser.isBlank()) {
+                                            settingsMsg = "Completa servidor y usuario."
+                                        } else {
+                                            Config.saveServer(context, providerBase, providerUser, providerPass)
+                                            settingsMsg = "Servidor guardado. Recargando catálogo..."
+                                            scope.launch {
+                                                catalog = CatalogState(loading = true)
+                                                catalog = Repository.loadCatalog()
+                                                settingsMsg = catalog.error
+                                                    ?: "Catálogo: ${catalog.movies.size + catalog.series.size} títulos, ${catalog.live.size} canales"
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Conectar", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        Config.clearServer(context)
+                                        providerBase = ""
+                                        providerUser = ""
+                                        providerPass = ""
+                                        settingsMsg = "Servidor quitado."
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("Quitar", fontSize = 12.sp)
                                 }
                             }
                         }

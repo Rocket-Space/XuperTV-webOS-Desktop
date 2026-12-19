@@ -9,6 +9,14 @@ Secciones reconocidas (en español o inglés):
 También se aceptan viñetas con prefijo:
 `+` añadido · `*` mejorado · `~` corregido · `-` eliminado.
 
+## [3.1.2] - 2026-12-19
+
+### Añadido
+- Configurar servidor IPTV propio (Xtream / StarLatino: URL, usuario y contraseña) desde Ajustes, sin recompilar la app.
+
+### Mejorado
+* Los datos del servidor IPTV se guardan en el dispositivo y se aplican al recargar el catálogo.
+
 ## [3.1.1] - 2026-12-19
 
 ### Mejorado
