@@ -136,7 +136,7 @@ object AppUpdater {
             val releases = JsonParser.parseString(raw).asJsonArray
             for (element in releases) {
                 val release = element.asJsonObject
-                if (release.optBoolean("draft", false) || release.optBoolean("prerelease", false)) continue
+                if (release.bool("draft") || release.bool("prerelease")) continue
 
                 val tag = release.string("tag_name") ?: continue
                 var versionName = tag.trim().removePrefix("v").removePrefix("V")
@@ -194,6 +194,9 @@ object AppUpdater {
 
     private fun JsonObject.string(key: String): String? =
         get(key)?.takeIf { it.isJsonPrimitive }?.asString
+
+    private fun JsonObject.bool(key: String): Boolean =
+        get(key)?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
 
     private fun fetchSmallJson(url: String): JsonObject? = try {
         val request = Request.Builder()

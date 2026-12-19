@@ -105,7 +105,7 @@ fun parseChangelog(raw: String, maxItems: Int = 80): List<ChangeEntry> {
             continue
         }
         if (line.startsWith("<!--") || line.startsWith("|") || line.startsWith(">")) continue
-        if (skipLine.containsMatch("$line ")) continue
+        if (skipLine.containsMatchIn("$line ")) continue
 
         val bullet = when {
             line.startsWith("- ") || line.startsWith("* ") || line.startsWith("+ ") || line.startsWith("• ") ->
