@@ -4,21 +4,13 @@ on:
   push:
     tags:
       - 'v3.*'
-    branches:
-      - main
-      - v3-tauri-rust
-    paths-ignore:
-      - 'android-kotlin/**'
-      - 'platforms/**'
-      - 'RELEASE_NOTES.md'
-      - '.github/workflows/release-mobile-tv.yml'
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: supertv-release-${{ github.ref }}
+  group: supertv-desktop-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

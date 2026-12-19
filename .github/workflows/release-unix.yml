@@ -1,17 +1,10 @@
 name: Super TV v3 — Desktop Self-Contained Release (Win/Mac/Linux)
 
 on:
-  workflow_dispatch:
   push:
-    branches:
-      - v3-tauri-rust
-      - main
-    paths:
-      - '.github/workflows/release-unix.yml'
-      - 'src-tauri/Cargo.toml'
-      - 'src-tauri/src/mpv_player.rs'
-      - 'src-tauri/src/providers.rs'
-      - 'src-tauri/src/lib.rs'
+    tags:
+      - 'v3.*'
+  workflow_dispatch:
 
 permissions:
   contents: write

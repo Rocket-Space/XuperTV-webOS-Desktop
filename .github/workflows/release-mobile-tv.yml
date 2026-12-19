@@ -13,8 +13,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: supertv-release-${{ github.ref }}
-  cancel-in-progress: false
+  group: supertv-mobile-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   android-kotlin:
