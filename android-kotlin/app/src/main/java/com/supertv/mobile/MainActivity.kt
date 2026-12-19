@@ -246,6 +246,13 @@ fun SuperTvApp(
                 )
             }
         }
+        val bundled = Repository.loadBundledLive(context)
+        if (bundled.first.isNotEmpty()) {
+            catalog = catalog.copy(
+                live = bundled.first + catalog.live,
+                liveCategories = bundled.second + catalog.liveCategories,
+            )
+        }
         if (activeLiveChannel == null && catalog.live.isNotEmpty()) {
             activeLiveChannel = catalog.live.first()
         }

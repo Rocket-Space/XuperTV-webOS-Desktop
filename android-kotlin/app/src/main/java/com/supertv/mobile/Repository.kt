@@ -1,5 +1,6 @@
 package com.supertv.mobile
 
+import android.content.Context
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -106,6 +107,81 @@ object Repository {
             combined.contains("ALEMANIA") || combined.contains("GERMAN") -> "DE"
             else -> "INT"
         }
+    }
+
+    suspend fun loadBundledLive(context: Context): Pair<List<MediaItem>, List<LiveCategory>> = withContext(Dispatchers.IO) {
+        val files = linkedMapOf(
+            "latam" to "Latinoamérica",
+            "movies" to "Películas 24/7",
+            "series" to "Series 24/7",
+            "animation" to "Animación",
+            "documentary" to "Documentales",
+            "sports" to "Deportes",
+            "music" to "Música",
+            "news" to "Noticias",
+            "us" to "Estados Unidos",
+            "es" to "España",
+            "mx" to "México",
+            "co" to "Colombia",
+            "cl" to "Chile",
+            "pe" to "Perú",
+            "br" to "Brasil",
+            "bo" to "Bolivia",
+            "cr" to "Costa Rica",
+            "do" to "Rep. Dominicana",
+            "ec" to "Ecuador",
+            "fr" to "Francia",
+            "gt" to "Guatemala",
+            "hn" to "Honduras",
+            "it" to "Italia",
+            "ni" to "Nicaragua",
+            "pa" to "Panamá",
+            "pr" to "Puerto Rico",
+            "py" to "Paraguay",
+            "sv" to "El Salvador",
+            "uk" to "Reino Unido",
+            "uy" to "Uruguay",
+            "ve" to "Venezuela",
+        )
+        val available = context.assets.list("iptv")?.toSet() ?: emptySet()
+        val seen = HashSet<String>()
+        val channels = mutableListOf<MediaItem>()
+        val categories = mutableListOf<LiveCategory>()
+
+        for ((id, label) in files) {
+            val fileName = "fb_iptv_$id.json"
+            if (!available.contains(fileName)) continue
+            val raw = context.assets.open("iptv/$fileName").bufferedReader().use { it.readText() }
+            val array = runCatching {
+                JsonParser.parseString(raw).asJsonObject.getAsJsonArray("channels")
+            }.getOrNull() ?: continue
+
+            var count = 0
+            for (element in array) {
+                val o = runCatching { element.asJsonObject }.getOrNull() ?: continue
+                val name = o.get("name")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+                val url = o.get("streamUrl")?.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+                if (name.isEmpty() || !url.startsWith("http")) continue
+                if (!seen.add("$url|${name.lowercase()}")) continue
+                val logo = o.get("logo")?.takeIf { it.isJsonPrimitive }?.asString
+                val group = o.get("category")?.takeIf { it.isJsonPrimitive }?.asString ?: label
+
+                channels += MediaItem(
+                    id = "public_${id}_${channels.size}",
+                    title = name,
+                    kind = "live",
+                    sourceName = "IPTV público",
+                    posterUrl = logo,
+                    group = group,
+                    categoryId = "public_$id",
+                    countryCode = detectCountryCode(name, group),
+                    streamUrl = url,
+                )
+                count++
+            }
+            if (count > 0) categories += LiveCategory("public_$id", label, count)
+        }
+        channels to categories
     }
 
     suspend fun loadCustomM3u(url: String, label: String): List<MediaItem> = withContext(Dispatchers.IO) {

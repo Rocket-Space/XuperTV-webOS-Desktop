@@ -9,6 +9,14 @@ Secciones reconocidas (en español o inglés):
 También se aceptan viñetas con prefijo:
 `+` añadido · `*` mejorado · `~` corregido · `-` eliminado.
 
+## [3.1.3] - 2026-12-19
+
+### Añadido
+- Canales públicos y gratuitos de TV en vivo incluidos en la app (Latinoamérica, películas y series 24/7, animación, documentales, deportes, música, noticias y varios países), sin necesidad de cuenta.
+
+### Mejorado
+* La pantalla de TV en vivo muestra contenido aunque no haya credenciales de proveedor configuradas.
+
 ## [3.1.2] - 2026-12-19
 
 ### Añadido
